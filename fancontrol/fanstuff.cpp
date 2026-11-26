@@ -679,7 +679,13 @@ bool FANCONTROL::LockECAccess() {
 	const int sleepTicks = 100;
 
 	for (int i = 0; i < numTries; i++) {
-		if (this->EcAccess.Lock(100)) return TRUE;
+		bool abandoned = false;
+
+		if (this->EcAccess.Lock(100, &abandoned)) {
+			if (abandoned)
+				this->Trace("EC mutex was left behind by an owner that exited, taking it over");
+			return TRUE;
+		}
 
 		if (i + 1 < numTries) ::Sleep(sleepTicks);
 	}

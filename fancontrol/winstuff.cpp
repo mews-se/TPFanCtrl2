@@ -71,13 +71,14 @@ MUTEXSEM::~MUTEXSEM() {
 }
 
 int
-MUTEXSEM::Lock(int millies) {
-	int ok = FALSE;
+MUTEXSEM::Lock(int millies, bool* abandoned) {
+	DWORD rc = this->hmux ? ::WaitForSingleObject(this->hmux, millies) : WAIT_FAILED;
 
-	int rc = this->hmux ? ::WaitForSingleObject(this->hmux, millies) : WAIT_FAILED;
-	ok = rc == WAIT_OBJECT_0;  // returns posted TRUE/FALSE
+	// an owner that exited without releasing still hands the mutex over
+	if (abandoned)
+		*abandoned = rc == WAIT_ABANDONED;
 
-	return ok;
+	return rc == WAIT_OBJECT_0 || rc == WAIT_ABANDONED;
 }
 
 void
