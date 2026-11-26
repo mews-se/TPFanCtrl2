@@ -511,6 +511,25 @@ bool FANCONTROL::FanSpunUp(void) {
 }
 
 //-------------------------------------------------------------------------
+//  point the EC's fan registers at fan 1 or fan 2, caller holds the EC lock
+//-------------------------------------------------------------------------
+bool FANCONTROL::SelectFan(char fan) {
+	// bit 0 of 0x31 picks the fan, the other bits are the firmware's
+	if (this->SingleFan)
+		return true;
+
+	char sel;
+	if (!this->ReadByteFromEC(TP_ECOFFSET_FAN_SWITCH, &sel))
+		return false;
+
+	char want = (char)((sel & 0xFE) | fan);
+	if (want == sel)
+		return true;
+
+	return this->WriteByteToEC(TP_ECOFFSET_FAN_SWITCH, want);
+}
+
+//-------------------------------------------------------------------------
 //  set fan state via EC
 //-------------------------------------------------------------------------
 bool FANCONTROL::SetFan(const char* source, int fanctrl, bool final) {
@@ -538,7 +557,7 @@ bool FANCONTROL::SetFan(const char* source, int fanctrl, bool final) {
 
 		for (int i = 0; i < 5; i++) {
 			// set new fan1 level
-			ok = this->WriteByteToEC(TP_ECOFFSET_FAN_SWITCH, TP_ECVALUE_SELFAN1);
+			ok = this->SelectFan(TP_ECVALUE_SELFAN1);
 			ok = this->WriteByteToEC(TP_ECOFFSET_FAN, fanctrl);
 			::Sleep(100);
 			// verify completion of fan1
@@ -547,7 +566,7 @@ bool FANCONTROL::SetFan(const char* source, int fanctrl, bool final) {
 
 			if (!SingleFan) {
 				// set new fan2 level
-				ok = this->WriteByteToEC(TP_ECOFFSET_FAN_SWITCH, TP_ECVALUE_SELFAN2);
+				ok = this->SelectFan(TP_ECVALUE_SELFAN2);
 				ok = this->WriteByteToEC(TP_ECOFFSET_FAN, fanctrl);
 				::Sleep(100);
 				// verify completion of fan2
@@ -764,7 +783,7 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 	//
 
 	// Select 
-	if (!WriteByteToEC(TP_ECOFFSET_FAN_SWITCH, TP_ECVALUE_SELFAN1)) {
+	if (!SelectFan(TP_ECVALUE_SELFAN1)) {
 		this->Trace("failed to select Fan 1 in EC");
 		return false;
 	}
@@ -785,7 +804,7 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 		//
 		// Fan 2 last
 		//
-		if (!WriteByteToEC(TP_ECOFFSET_FAN_SWITCH, TP_ECVALUE_SELFAN2)) {
+		if (!SelectFan(TP_ECVALUE_SELFAN2)) {
 			this->Trace("failed to select Fan 2 in EC");
 			return false;
 		}

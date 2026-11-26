@@ -234,6 +234,8 @@ protected:
 
 	bool ReadEcRaw(FCSTATE* pfcstate);
 
+	bool SelectFan(char fan);
+
 	bool HandleData();
 
 	void SmartControl();
