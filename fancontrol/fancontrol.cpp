@@ -1504,9 +1504,14 @@ ULONG FANCONTROL::OnTaskbarNotify(LPARAM mp2) {
 //  attempt graceful shutdown: set fan to BIOS, kill timers, dismiss dialog
 //-------------------------------------------------------------------------
 bool FANCONTROL::TryClose() {
-	// Wait for the work thread to terminate
-	if (this->hThread) {
-		::WaitForSingleObject(this->hThread, INFINITE);
+	// Wait for the work thread to terminate. Its Trace calls send to the
+	// log window on this thread, so serve sent messages meanwhile; posted
+	// ones stay queued, no timer or new read runs during the wait.
+	while (this->hThread &&
+		::MsgWaitForMultipleObjectsEx(1, &this->hThread, INFINITE, QS_SENDMESSAGE,
+			MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 + 1) {
+		MSG msg;
+		::PeekMessage(&msg, NULL, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
 	}
 
 	if (!this->EcAccess.Lock(100)) {
