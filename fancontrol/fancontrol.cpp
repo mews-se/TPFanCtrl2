@@ -103,6 +103,7 @@ FANCONTROL::FANCONTROL(HINSTANCE hinstapp)
 	UseTWR(0),
 	FinalSeen(false),
 	SingleFan(0),
+	StrictEcReadObf(0),
 	PowerSuspendMode(1), // 0 Disable, 1 BIOS(default), 2 Auto, 3 Manual(OFF), 4 Manual on any suspend
 	ModernS0Mode(0),  // 0 Disable(default), 1 BIOS, 2 Auto, 3 Manual(OFF)
 	savedMode(-1),

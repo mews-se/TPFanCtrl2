@@ -74,8 +74,6 @@ constexpr int RECOVERY_DRAIN_READS = 8;
 
 constexpr int TRACE_BUFFER_SIZE = 160;
 
-constexpr bool STRICT_EC_READ_OBF_HANDLING = false;
-
 //-------------------------------------------------------------------------
 // Context for a single EC operation
 //-------------------------------------------------------------------------
@@ -299,11 +297,11 @@ SendEcCommandAndAddress(const EcOpContext& ctx, UCHAR command) {
 // Returns: true if successful, false if timeout or error
 //-------------------------------------------------------------------------
 static bool
-ExecuteEcRead(const EcOpContext& ctx, char& outData) {
+ExecuteEcRead(const EcOpContext& ctx, char& outData, bool waitObf) {
 	if (!SendEcCommandAndAddress(ctx, ACPI_EC_COMMAND_READ))
 		return false;
 
-	if (STRICT_EC_READ_OBF_HANDLING) {
+	if (waitObf) {
 		// wait for OBF to be SET (data ready to read)
 		if (!WaitForAnySet(ctx.ctrlPort, ACPI_EC_FLAG_OBF)) {
 			TraceEcTimeout(ctx, 4, true);
@@ -356,7 +354,7 @@ FANCONTROL::ReadByteFromEC(int offset, char* pdata) {
 			ecOffset, -1, "readec", traceText, sizeof(traceText), this
 		};
 
-		if (ExecuteEcRead(ctx, *pdata)) {
+		if (ExecuteEcRead(ctx, *pdata, this->StrictEcReadObf != 0)) {
 			if (i > 0) {
 				sprintf_s(traceText, sizeof(traceText),
 					"readec: SUCCESS after layout switch to %s (ctrl=0x%04X data=0x%04X)",

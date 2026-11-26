@@ -104,6 +104,7 @@ protected:
 	int FanSpeedLowByte;
 	int ActiveMode;
 	int SingleFan;
+	int StrictEcReadObf;
 	int PowerSuspendMode;
 	int LidSmartLevel;  // 1 or 2 runs that smart profile while the lid is closed, 0 off
 	int ModernS0Mode;

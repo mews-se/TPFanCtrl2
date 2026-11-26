@@ -306,6 +306,11 @@ FANCONTROL::ReadConfig(const char* configfile)
 				continue;
 			}
 
+			if (_strnicmp(buf, "StrictEcReadObf=", 16) == 0) {
+				this->StrictEcReadObf = atoi(buf + 16);
+				continue;
+			}
+
 			// 0 -> Do not monitor lid state
 			// 1 -> Switch to BIOS mode with lid closed (default)
 			// 2 -> Continue auto mode with lid closed
@@ -616,9 +621,9 @@ FANCONTROL::ReadConfig(const char* configfile)
 	this->Trace(buf);
 
 	if (this->IconCycle <= 0 || this->IconCycle >= 60) this->IconCycle = 1;
-	sprintf_s(buf, sizeof(buf), "  Active= %d, Cycle= %d, FanBeep= %d %d, MaxReadErrors= %d",
+	sprintf_s(buf, sizeof(buf), "  Active= %d, Cycle= %d, FanBeep= %d %d, MaxReadErrors= %d, StrictEcReadObf= %d",
 		this->ActiveMode, this->Cycle,
-		this->FanBeepFreq, this->FanBeepDura, this->MaxReadErrors);
+		this->FanBeepFreq, this->FanBeepDura, this->MaxReadErrors, this->StrictEcReadObf);
 	this->Trace(buf);
 
 	sprintf_s(buf, sizeof(buf), "  IconLevels= %d %d %d, NoExtSensor= %d, Lev64Norm= %d",
