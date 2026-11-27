@@ -49,6 +49,7 @@ FANCONTROL::FANCONTROL(HINSTANCE hinstapp)
 	IconCycle(1),
 	ReIcCycle(0),
 	NoExtSensor(0),
+	EcRevision(-1),
 	FanSpeedLowByte(0x84),
 	CurrentIcon(-1),
 	hThread(NULL),

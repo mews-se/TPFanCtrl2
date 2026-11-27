@@ -101,6 +101,7 @@ protected:
 	int IconCycle;
 	int ReIcCycle;
 	int NoExtSensor;
+	int EcRevision;  // EC functional revision at 0xEF, -1 until read
 	int FanSpeedLowByte;
 	int ActiveMode;
 	int SingleFan;

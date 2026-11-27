@@ -28,6 +28,7 @@ constexpr auto TP_ECOFFSET_FANSPEED	  = (char)0x84;    // 16 bit word, lo/hi byt
 constexpr auto TP_ECOFFSET_TEMP0	  = (char)0x78;	 // 8 temp sensor bytes from here;
 constexpr auto TP_ECOFFSET_TEMP1	  = (char)0xC0;	 // 4 temp sensor bytes from here;
 constexpr auto TP_ECOFFSET_FAN_SWITCH = (char)0x31;
+constexpr auto TP_ECOFFSET_FUNCREV	  = (char)0xEF;    // EC functional revision
 constexpr auto TP_ECVALUE_SELFAN1	  = (char)0x0000;
 constexpr auto TP_ECVALUE_SELFAN2	  = (char)0x0001;
 
@@ -853,12 +854,26 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 			idxtemp++;
 		}
 
+		// from EC revision 3 on 0xC0 and up hold no temperatures, 0xC2 is the
+		// power supply id; thinkpad_acpi skips them the same way
+		if (this->EcRevision < 0 && !this->NoExtSensor) {
+			char rev, buf[96];
+
+			// an unreadable revision counts as old, so it is tried only once
+			this->EcRevision = ReadByteFromEC(TP_ECOFFSET_FUNCREV, &rev) ? (unsigned char)rev : 0;
+			sprintf_s(buf, sizeof(buf), "EC functional revision %d%s", this->EcRevision,
+				this->EcRevision >= 3 ? ", 0xC0-0xC3 are not read as temperatures" : "");
+			this->Trace(buf);
+		}
+
+		const bool extSensors = !this->NoExtSensor && this->EcRevision < 3;
+
 		for (i = 0; i < 4; i++) {    // temp sensors 0xC0 - 0xC4
 			pfcstate->SensorAddr[idxtemp] = TP_ECOFFSET_TEMP1 + i;
 
 			pfcstate->SensorName[idxtemp] = "n/a";
 
-			if (!this->NoExtSensor) {
+			if (extSensors) {
 				pfcstate->SensorName[idxtemp] = this->gSensorNames[idxtemp];
 
 				if (ReadByteFromEC(TP_ECOFFSET_TEMP1 + i, &pfcstate->Sensors[idxtemp])) {
