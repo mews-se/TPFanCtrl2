@@ -393,8 +393,12 @@ void FANCONTROL::SetupTaskbarAndTimers() {
 	::EnableWindow(::GetDlgItem(this->hwndDialog, 8302), this->ActiveMode);
 	::EnableWindow(::GetDlgItem(this->hwndDialog, 8310), this->ActiveMode);
 
-	// make it call HandleControl initially
-	::PostMessage(this->hwndDialog, WM__GETDATA, 0, 0);
+	// make it call HandleControl initially; a client shows the mode the
+	// engine is in instead of sending its own startup mode to it
+	if (g_clientMode)
+		this->PullSharedState();
+	else
+		::PostMessage(this->hwndDialog, WM__GETDATA, 0, 0);
 
 	m_fanTimer = ::SetTimer(this->hwndDialog, 1, this->Cycle * 1000, NULL);           // fan update
 	m_titleTimer = ::SetTimer(this->hwndDialog, 2, 500, NULL);                        // title update
