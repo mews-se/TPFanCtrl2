@@ -1,0 +1,22 @@
+name: Build
+on:
+  push:
+  pull_request:
+jobs:
+  build:
+    # the solution uses the v145 toolset, which only the VS 2026 image carries
+    runs-on: windows-2025-vs2026
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, Win32]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: microsoft/setup-msbuild@v3
+      - run: msbuild fancontrol\fancontrol.sln /t:Rebuild /p:Configuration=Release /p:Platform=${{ matrix.platform }} /m
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TPFanControl-${{ matrix.platform }}
+          path: fancontrol/**/Release/TPFanControl.exe
+          if-no-files-found: error
+          retention-days: 14
