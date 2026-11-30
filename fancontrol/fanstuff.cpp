@@ -537,7 +537,7 @@ bool FANCONTROL::SetFan(const char* source, int fanctrl, bool final) {
 	char obuf[256] = "",
 		 obuf2[256],
 		 datebuf[128];
-	int ok = 0, fan1_ok = 0, fan2_ok = 0;
+	int ok = 0;
 	char* p = obuf;
 
 	if (g_clientMode)
@@ -556,39 +556,44 @@ bool FANCONTROL::SetFan(const char* source, int fanctrl, bool final) {
 	if (this->ActiveMode && !this->FinalSeen) {
 		if (!this->LockECAccess()) return false;
 
-		for (int i = 0; i < 5; i++) {
-			// set new fan1 level
-			ok = this->SelectFan(TP_ECVALUE_SELFAN1);
-			ok = this->WriteByteToEC(TP_ECOFFSET_FAN, fanctrl);
+		// the command counts as done only when every fan was selected, written
+		// and read back at the requested level in the same round; a step that
+		// failed, or a value left over from an earlier read, confirms nothing
+		bool confirmed = false;
+
+		for (int i = 0; i < 5 && !confirmed; i++) {
+			char fan1 = -1, fan2 = -1;
+
+			bool fan1_ok = this->SelectFan(TP_ECVALUE_SELFAN1) && this->WriteByteToEC(TP_ECOFFSET_FAN, fanctrl);
 			::Sleep(100);
-			// verify completion of fan1
-			fan1_ok = this->ReadByteFromEC(TP_ECOFFSET_FAN, &this->State.FanCtrl);
+			fan1_ok = fan1_ok && this->ReadByteFromEC(TP_ECOFFSET_FAN, &fan1);
 			::Sleep(100);
 
+			bool fan2_ok = true;
 			if (!SingleFan) {
-				// set new fan2 level
-				ok = this->SelectFan(TP_ECVALUE_SELFAN2);
-				ok = this->WriteByteToEC(TP_ECOFFSET_FAN, fanctrl);
+				fan2_ok = this->SelectFan(TP_ECVALUE_SELFAN2) && this->WriteByteToEC(TP_ECOFFSET_FAN, fanctrl);
 				::Sleep(100);
-				// verify completion of fan2
-				fan2_ok = this->ReadByteFromEC(TP_ECOFFSET_FAN, &this->State.FanCtrl);
+				fan2_ok = fan2_ok && this->ReadByteFromEC(TP_ECOFFSET_FAN, &fan2);
 				::Sleep(100);
 			}
 			else {
-				fan2_ok = true;
+				fan2 = fan1;
 			}
 
-			if (fan1_ok && fan2_ok) {
+			if (fan1_ok)
+				this->State.FanCtrl = fan1;
+
+			confirmed = fan1_ok && fan2_ok && fan1 == (char)fanctrl && fan2 == (char)fanctrl;
+
+			if (confirmed)
 				p += sprintf_s(p, sizeof(obuf) - (p - obuf), "[i=%d] ", i);
-				break;
-			}
-
-			::Sleep(250);
+			else if (i + 1 < 5)
+				::Sleep(250);
 		}
 
 		this->FreeECAccess();
 
-		if (this->State.FanCtrl == fanctrl) {
+		if (confirmed) {
 			p += sprintf_s(p, sizeof(obuf) - (p - obuf), "OK");
 			ok = true;
 			if (final)
