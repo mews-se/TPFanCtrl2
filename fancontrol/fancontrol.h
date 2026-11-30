@@ -67,6 +67,8 @@ protected:
 		int SensorAddr[12];
 		const char* SensorName[12];
 
+		int StaleOffset;  // first offset read before the EC had set OBF, -1 if none
+
 	} State;
 
 	struct SMARTENTRY {
@@ -102,6 +104,8 @@ protected:
 	int ReIcCycle;
 	int NoExtSensor;
 	int EcRevision;  // EC functional revision at 0xEF, -1 until read
+	int StaleSamples;  // samples set aside because a byte came before OBF
+	int StalePairs;  // sample pairs read again because both had one
 	int FanSpeedLowByte;
 	int ActiveMode;
 	int SingleFan;
@@ -236,6 +240,8 @@ protected:
 
 	bool ReadEcRaw(FCSTATE* pfcstate);
 
+	bool ReadSampleByte(FCSTATE* pfcstate, int offset, char* pdata);
+
 	bool SelectFan(char fan);
 
 	bool HandleData();
@@ -313,7 +319,7 @@ protected:
 
 	// portio.cpp
 
-	bool ReadByteFromEC(int offset, char* pdata);
+	bool ReadByteFromEC(int offset, char* pdata, bool* pReady = NULL);
 
 	bool WriteByteToEC(int offset, char data);
 

@@ -295,9 +295,11 @@ SendEcCommandAndAddress(const EcOpContext& ctx, UCHAR command) {
 //-------------------------------------------------------------------------
 // Helper: Execute EC read operation on given ports
 // Returns: true if successful, false if timeout or error
+// ready says whether OBF was set when the byte was taken; without the wait
+// the data port may still hold the byte of the previous transaction
 //-------------------------------------------------------------------------
 static bool
-ExecuteEcRead(const EcOpContext& ctx, char& outData, bool waitObf) {
+ExecuteEcRead(const EcOpContext& ctx, char& outData, bool waitObf, bool& ready) {
 	if (!SendEcCommandAndAddress(ctx, ACPI_EC_COMMAND_READ))
 		return false;
 
@@ -307,6 +309,10 @@ ExecuteEcRead(const EcOpContext& ctx, char& outData, bool waitObf) {
 			TraceEcTimeout(ctx, 4, true);
 			return false;
 		}
+		ready = true;
+	}
+	else {
+		ready = (PortAccess_ReadByte(ctx.ctrlPort) & ACPI_EC_FLAG_OBF) != 0;
 	}
 
 	outData = static_cast<char>(PortAccess_ReadByte(ctx.dataPort));
@@ -338,8 +344,9 @@ ExecuteEcWrite(const EcOpContext& ctx) {
 // read a byte from the embedded controller (EC) via port io 
 //-------------------------------------------------------------------------
 bool
-FANCONTROL::ReadByteFromEC(int offset, char* pdata) {
+FANCONTROL::ReadByteFromEC(int offset, char* pdata, bool* pReady) {
 	char traceText[TRACE_BUFFER_SIZE] = "";
+	bool ready = true;
 
 	const UCHAR ecOffset = static_cast<UCHAR>(offset);
 
@@ -354,7 +361,8 @@ FANCONTROL::ReadByteFromEC(int offset, char* pdata) {
 			ecOffset, -1, "readec", traceText, sizeof(traceText), this
 		};
 
-		if (ExecuteEcRead(ctx, *pdata, this->StrictEcReadObf != 0)) {
+		if (ExecuteEcRead(ctx, *pdata, this->StrictEcReadObf != 0, ready)) {
+			if (pReady) *pReady = ready;
 			if (i > 0) {
 				sprintf_s(traceText, sizeof(traceText),
 					"readec: SUCCESS after layout switch to %s (ctrl=0x%04X data=0x%04X)",

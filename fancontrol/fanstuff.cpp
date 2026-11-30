@@ -725,10 +725,16 @@ void FANCONTROL::FreeECAccess() {
 //-------------------------------------------------------------------------
 //  read fan and temperatures from embedded controller
 //-------------------------------------------------------------------------
+// traced at 1, 2, 4, 8 ... so a slow EC does not flood the log
+static bool PowerOfTwo(int n) {
+	return (n & (n - 1)) == 0;
+}
+
 bool FANCONTROL::ReadEcStatus(FCSTATE* pfcstate) {
 	FCSTATE sample1, sample2;
 	const int numTries = 10;
 	const int sleepTicks = 200;
+	char buf[128];
 
 	if (pfcstate == NULL) {
 		this->Trace("ReadEcStatus: pfcstate is null");
@@ -747,9 +753,31 @@ bool FANCONTROL::ReadEcStatus(FCSTATE* pfcstate) {
 		const bool okSample2 = this->ReadEcRaw(&sample2);
 
 		if (okSample1 && okSample2 && this->SampleMatch(&sample1, &sample2)) {
-			memcpy(pfcstate, &sample2, sizeof(*pfcstate));
-			this->FreeECAccess();
-			return TRUE;
+			// a byte taken before the EC had set OBF is the previous byte over
+			// again; keep the sample without one, and read on when both have one
+			FCSTATE* pick = sample2.StaleOffset < 0 ? &sample2 : &sample1;
+			FCSTATE* stale = sample2.StaleOffset < 0 ? &sample1 : &sample2;
+
+			if (pick->StaleOffset < 0) {
+				if (stale->StaleOffset >= 0) {
+					this->StaleSamples++;
+					if (PowerOfTwo(this->StaleSamples)) {
+						sprintf_s(buf, sizeof(buf), "EC byte 0x%02X came before it was ready, using the other sample (%d so far)",
+							stale->StaleOffset, this->StaleSamples);
+						this->Trace(buf);
+					}
+				}
+				memcpy(pfcstate, pick, sizeof(*pfcstate));
+				this->FreeECAccess();
+				return TRUE;
+			}
+
+			this->StalePairs++;
+			if (PowerOfTwo(this->StalePairs)) {
+				sprintf_s(buf, sizeof(buf), "both samples had a byte that came before it was ready, reading again (%d so far)",
+					this->StalePairs);
+				this->Trace(buf);
+			}
 		}
 
 		if (i + 1 < numTries) ::Sleep(sleepTicks);
@@ -763,6 +791,20 @@ bool FANCONTROL::ReadEcStatus(FCSTATE* pfcstate) {
 }
 
 //-------------------------------------------------------------------------
+//  read one byte of a sample and remember if the EC had not set OBF yet
+//-------------------------------------------------------------------------
+bool FANCONTROL::ReadSampleByte(FCSTATE* pfcstate, int offset, char* pdata) {
+	bool ready = true;
+
+	if (!this->ReadByteFromEC(offset, pdata, &ready)) return false;
+
+	if (!ready && pfcstate->StaleOffset < 0)
+		pfcstate->StaleOffset = offset & 0xff;
+
+	return true;
+}
+
+//-------------------------------------------------------------------------
 //  read fan and temperatures from embedded controller
 //-------------------------------------------------------------------------
 bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
@@ -772,9 +814,10 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 	// This process will be retried by the caller of this routine.
 
 	pfcstate->FanCtrl = -1;
+	pfcstate->StaleOffset = -1;
 
 	// Status Register
-	if (!ReadByteFromEC(TP_ECOFFSET_FAN, &pfcstate->FanCtrl)) {
+	if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FAN, &pfcstate->FanCtrl)) {
 		this->Trace("failed to read status register from EC");
 		return false;
 	}
@@ -790,13 +833,13 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 	}
 
 	// Lo
-	if (!ReadByteFromEC(TP_ECOFFSET_FANSPEED, &pfcstate->Fan1SpeedLo)) {
+	if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FANSPEED, &pfcstate->Fan1SpeedLo)) {
 		this->Trace("failed to read FanSpeedLowByte 1 from EC");
 		return false;
 	}
 
 	// Hi
-	if (!ReadByteFromEC(TP_ECOFFSET_FANSPEED + 1, &pfcstate->Fan1SpeedHi)) {
+	if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FANSPEED + 1, &pfcstate->Fan1SpeedHi)) {
 		this->Trace("failed to read FanSpeedHighByte 1 from EC");
 		return false;
 	}
@@ -811,13 +854,13 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 		}
 
 		// Lo
-		if (!ReadByteFromEC(TP_ECOFFSET_FANSPEED, &pfcstate->Fan2SpeedLo)) {
+		if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FANSPEED, &pfcstate->Fan2SpeedLo)) {
 			this->Trace("failed to read FanSpeedLowByte 2 from EC");
 			return false;
 		}
 
 		// Hi
-		if (!ReadByteFromEC(TP_ECOFFSET_FANSPEED + 1, &pfcstate->Fan2SpeedHi)) {
+		if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FANSPEED + 1, &pfcstate->Fan2SpeedHi)) {
 			this->Trace("failed to read FanSpeedHighByte 2 from EC");
 			return false;
 		}
@@ -842,7 +885,7 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 
 			pfcstate->SensorName[idxtemp] = this->gSensorNames[idxtemp];
 
-			if (ReadByteFromEC(TP_ECOFFSET_TEMP0 + i, &pfcstate->Sensors[idxtemp])) {
+			if (ReadSampleByte(pfcstate, TP_ECOFFSET_TEMP0 + i, &pfcstate->Sensors[idxtemp])) {
 				if (this->ShowBiasedTemps)
 					pfcstate->Sensors[idxtemp] = pfcstate->Sensors[idxtemp] - this->SensorOffset[idxtemp].offs;
 			}
@@ -858,12 +901,18 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 		// power supply id; thinkpad_acpi skips them the same way
 		if (this->EcRevision < 0 && !this->NoExtSensor) {
 			char rev, buf[96];
+			bool ready = true;
 
-			// an unreadable revision counts as old, so it is tried only once
-			this->EcRevision = ReadByteFromEC(TP_ECOFFSET_FUNCREV, &rev) ? (unsigned char)rev : 0;
-			sprintf_s(buf, sizeof(buf), "EC functional revision %d%s", this->EcRevision,
-				this->EcRevision >= 3 ? ", 0xC0-0xC3 are not read as temperatures" : "");
-			this->Trace(buf);
+			// an unreadable revision counts as old, so it is tried only once;
+			// a byte that came before the EC had it ready is read again next time
+			if (!ReadByteFromEC(TP_ECOFFSET_FUNCREV, &rev, &ready)) rev = 0;
+
+			if (ready) {
+				this->EcRevision = (unsigned char)rev;
+				sprintf_s(buf, sizeof(buf), "EC functional revision %d%s", this->EcRevision,
+					this->EcRevision >= 3 ? ", 0xC0-0xC3 are not read as temperatures" : "");
+				this->Trace(buf);
+			}
 		}
 
 		const bool extSensors = !this->NoExtSensor && this->EcRevision < 3;
@@ -876,7 +925,7 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 			if (extSensors) {
 				pfcstate->SensorName[idxtemp] = this->gSensorNames[idxtemp];
 
-				if (ReadByteFromEC(TP_ECOFFSET_TEMP1 + i, &pfcstate->Sensors[idxtemp])) {
+				if (ReadSampleByte(pfcstate, TP_ECOFFSET_TEMP1 + i, &pfcstate->Sensors[idxtemp])) {
 					if (this->ShowBiasedTemps)
 						pfcstate->Sensors[idxtemp] = pfcstate->Sensors[idxtemp] - this->SensorOffset[idxtemp].offs;
 				}
