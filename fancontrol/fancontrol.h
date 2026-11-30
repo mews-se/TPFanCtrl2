@@ -58,6 +58,7 @@ protected:
 	struct FCSTATE {
 
 		char FanCtrl,
+			Fan2Ctrl,
 			Fan1SpeedLo,
 			Fan1SpeedHi,
 			Fan2SpeedLo,
@@ -243,6 +244,8 @@ protected:
 	bool ReadSampleByte(FCSTATE* pfcstate, int offset, char* pdata);
 
 	bool SelectFan(char fan);
+
+	bool FansAt(int fanctrl);
 
 	bool HandleData();
 

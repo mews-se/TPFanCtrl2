@@ -338,7 +338,7 @@ bool FANCONTROL::HandleData(void) {
 			this->Trace(obuf);
 		}
 
-		if (this->State.FanCtrl != 0x080)
+		if (!this->FansAt(0x80))
 			ok = this->SetFan("BIOS", 0x80);
 		break;
 
@@ -388,7 +388,7 @@ bool FANCONTROL::HandleData(void) {
 			if (speedVal == 64 && this->State.FanCtrl != 64 && !this->FanSpunUp())
 				speedVal = 7;
 
-			if (this->State.FanCtrl != speedVal)
+			if (!this->FansAt(speedVal))
 				ok = this->SetFan("Manual", speedVal);
 			else
 				ok = true;
@@ -414,7 +414,7 @@ void FANCONTROL::SmartControl(void) {
 
 	// no sane reading, e.g. an EC that returns zeros right after resume
 	if (this->MaxTemp <= 0 || this->MaxTemp > 110) {
-		if (fanctrl != 0x80)
+		if (!this->FansAt(0x80))
 			this->SetFan("No valid temperature", 0x80);
 		return;
 	}
@@ -465,13 +465,18 @@ void FANCONTROL::SmartControl(void) {
 		}
 	}
 
+	// two fans on different levels, e.g. after a write that reached only one
+	// of them: inside the hysteresis band put both on the level we work from
+	if (newfanctrl == -1 && !this->FansAt(fanctrl))
+		newfanctrl = fanctrl;
+
 	// in disengaged mode the EC crawls up from its current duty, useless in an
 	// emergency; run 7 regulated until the fan is spun up, then top out on 64
 	// so the crawl only covers the last few hundred rpm
 	if (newfanctrl == 64 && fanctrl != 64 && !this->FanSpunUp())
 		newfanctrl = 7;
 
-	if (newfanctrl != -1 && newfanctrl != this->State.FanCtrl) {
+	if (newfanctrl != -1 && !this->FansAt(newfanctrl)) {
 		this->SetFan("Smart", newfanctrl);
 	}
 
@@ -531,6 +536,16 @@ bool FANCONTROL::SelectFan(char fan) {
 }
 
 //-------------------------------------------------------------------------
+//  whether every fan was last read at this level
+//-------------------------------------------------------------------------
+bool FANCONTROL::FansAt(int fanctrl) {
+	if (this->State.FanCtrl != fanctrl)
+		return false;
+
+	return this->SingleFan || this->State.Fan2Ctrl == fanctrl;
+}
+
+//-------------------------------------------------------------------------
 //  set fan state via EC
 //-------------------------------------------------------------------------
 bool FANCONTROL::SetFan(const char* source, int fanctrl, bool final) {
@@ -582,6 +597,8 @@ bool FANCONTROL::SetFan(const char* source, int fanctrl, bool final) {
 
 			if (fan1_ok)
 				this->State.FanCtrl = fan1;
+			if (fan2_ok && !SingleFan)
+				this->State.Fan2Ctrl = fan2;
 
 			confirmed = fan1_ok && fan2_ok && fan1 == (char)fanctrl && fan2 == (char)fanctrl;
 
@@ -685,6 +702,7 @@ bool FANCONTROL::SampleMatch(FCSTATE* smp1, FCSTATE* smp2) {
 
 	// match for identical fanctrl settings
 	if (smp1->FanCtrl != smp2->FanCtrl) return false;
+	if (smp1->Fan2Ctrl != smp2->Fan2Ctrl) return false;
 
 	// insert any further match criteria here:
 	// -----------------------
@@ -819,13 +837,8 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 	// This process will be retried by the caller of this routine.
 
 	pfcstate->FanCtrl = -1;
+	pfcstate->Fan2Ctrl = -1;
 	pfcstate->StaleOffset = -1;
-
-	// Status Register
-	if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FAN, &pfcstate->FanCtrl)) {
-		this->Trace("failed to read status register from EC");
-		return false;
-	}
 
 	//
 	// Fan 1 first
@@ -834,6 +847,12 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 	// Select 
 	if (!SelectFan(TP_ECVALUE_SELFAN1)) {
 		this->Trace("failed to select Fan 1 in EC");
+		return false;
+	}
+
+	// Status Register, each fan has its own on two fan machines
+	if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FAN, &pfcstate->FanCtrl)) {
+		this->Trace("failed to read status register from EC");
 		return false;
 	}
 
@@ -858,6 +877,11 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 			return false;
 		}
 
+		if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FAN, &pfcstate->Fan2Ctrl)) {
+			this->Trace("failed to read status register 2 from EC");
+			return false;
+		}
+
 		// Lo
 		if (!ReadSampleByte(pfcstate, TP_ECOFFSET_FANSPEED, &pfcstate->Fan2SpeedLo)) {
 			this->Trace("failed to read FanSpeedLowByte 2 from EC");
@@ -871,6 +895,7 @@ bool FANCONTROL::ReadEcRaw(FCSTATE* pfcstate) {
 		}
 	}
 	else {
+		pfcstate->Fan2Ctrl = pfcstate->FanCtrl;
 		pfcstate->Fan2SpeedLo = pfcstate->Fan1SpeedLo;
 		pfcstate->Fan2SpeedHi = pfcstate->Fan1SpeedHi;
 	}
