@@ -33,6 +33,27 @@ constexpr auto TP_ECVALUE_SELFAN1	  = (char)0x0000;
 constexpr auto TP_ECVALUE_SELFAN2	  = (char)0x0001;
 
 //-------------------------------------------------------------------------
+//  level in the manual box: decimal, 0x.. or x'.., a label may follow
+//  after a space as in "0x40 (max)"; -1 for anything else
+//-------------------------------------------------------------------------
+static int ParseFanLevel(const char* text) {
+	const char* digits = text;
+	int base = 0;
+
+	if (text[0] == 'x' && text[1] == '\'') {
+		digits = text + 2;
+		base = 16;
+	}
+
+	char* end;
+	long level = strtol(digits, &end, base);
+	if (end == digits || (*end && *end != ' ') || level < 0 || level > 255)
+		return -1;
+
+	return (int)level;
+}
+
+//-------------------------------------------------------------------------
 //  switch fan according to settings
 //-------------------------------------------------------------------------
 bool FANCONTROL::HandleData(void) {
@@ -299,7 +320,7 @@ bool FANCONTROL::HandleData(void) {
 				memcpy(level, shared->cmdLevelText, sizeof(level) - 1);
 				level[sizeof(level) - 1] = '\0';
 
-				// an empty box would parse as level 0, the fan off
+				// an empty box is no level, keep the one the engine has
 				if (level[0])
 					::SetDlgItemText(this->hwndDialog, 8310, level);
 			}
@@ -380,17 +401,9 @@ bool FANCONTROL::HandleData(void) {
 			else
 				::GetWindowTextA(::GetDlgItem(this->hwndDialog, 8310), manlevel, sizeof(manlevel));
 
-		int speedVal;
+		int speedVal = ParseFanLevel(manlevel);
 
-		if (manlevel[0] == 'x' && manlevel[1] == '\'') {
-			speedVal = strtol(manlevel + 2, NULL, 16);
-		} else if (manlevel[0] == '0' && (manlevel[1] == 'x' || manlevel[1] == 'X')) {
-			speedVal = strtol(manlevel, NULL, 16);
-		} else {
-			speedVal = strtol(manlevel, NULL, 0);
-		}
-
-		if (speedVal >= 0 && speedVal <= 255) {
+		if (speedVal >= 0) {
 			// same staircase as smart mode: run 7 regulated until the fan is
 			// spun up, then disengage for the last few hundred rpm
 			if (speedVal == 64 && this->State.FanCtrl != 64 && !this->FanSpunUp())
