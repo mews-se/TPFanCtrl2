@@ -524,8 +524,15 @@ bool FANCONTROL::SelectFan(char fan) {
 	if (this->SingleFan)
 		return true;
 
+	// a byte taken before OBF is the previous read's, and writing it back
+	// would change the firmware's bits, so read once more before giving up
 	char sel;
-	if (!this->ReadByteFromEC(TP_ECOFFSET_FAN_SWITCH, &sel))
+	bool ready = false;
+	for (int i = 0; i < 2 && !ready; i++) {
+		if (!this->ReadByteFromEC(TP_ECOFFSET_FAN_SWITCH, &sel, &ready))
+			return false;
+	}
+	if (!ready)
 		return false;
 
 	char want = (char)((sel & 0xFE) | fan);
@@ -578,17 +585,18 @@ bool FANCONTROL::SetFan(const char* source, int fanctrl, bool final) {
 
 		for (int i = 0; i < 5 && !confirmed; i++) {
 			char fan1 = -1, fan2 = -1;
+			bool ready1 = false, ready2 = false;
 
 			bool fan1_ok = this->SelectFan(TP_ECVALUE_SELFAN1) && this->WriteByteToEC(TP_ECOFFSET_FAN, fanctrl);
 			::Sleep(100);
-			fan1_ok = fan1_ok && this->ReadByteFromEC(TP_ECOFFSET_FAN, &fan1);
+			fan1_ok = fan1_ok && this->ReadByteFromEC(TP_ECOFFSET_FAN, &fan1, &ready1) && ready1;
 			::Sleep(100);
 
 			bool fan2_ok = true;
 			if (!SingleFan) {
 				fan2_ok = this->SelectFan(TP_ECVALUE_SELFAN2) && this->WriteByteToEC(TP_ECOFFSET_FAN, fanctrl);
 				::Sleep(100);
-				fan2_ok = fan2_ok && this->ReadByteFromEC(TP_ECOFFSET_FAN, &fan2);
+				fan2_ok = fan2_ok && this->ReadByteFromEC(TP_ECOFFSET_FAN, &fan2, &ready2) && ready2;
 				::Sleep(100);
 			}
 			else {
