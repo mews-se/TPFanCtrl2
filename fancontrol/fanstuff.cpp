@@ -292,9 +292,17 @@ bool FANCONTROL::HandleData(void) {
 		if (shared->cmdSmart == 0 || shared->cmdSmart == 1)
 			this->SwitchSmartLevel(shared->cmdSmart);
 		else if (shared->cmdMode >= 1 && shared->cmdMode <= 3) {
-			// an empty box would parse as level 0, the fan off
-			if (shared->cmdMode == 3 && shared->cmdLevelText[0])
-				::SetDlgItemText(this->hwndDialog, 8310, shared->cmdLevelText);
+			if (shared->cmdMode == 3) {
+				// any local process can write the section, so take no more
+				// than the field and end the text here
+				char level[sizeof(shared->cmdLevelText)];
+				memcpy(level, shared->cmdLevelText, sizeof(level) - 1);
+				level[sizeof(level) - 1] = '\0';
+
+				// an empty box would parse as level 0, the fan off
+				if (level[0])
+					::SetDlgItemText(this->hwndDialog, 8310, level);
+			}
 			this->ModeToDialog(shared->cmdMode);
 		}
 	}
