@@ -22,6 +22,14 @@
 
 
 //-------------------------------------------------------------------------
+//  "temp level [hystUp hystDown]" of a Level line, false without temp and level
+//-------------------------------------------------------------------------
+static bool ScanLevel(const char* text, int* v) {
+	v[2] = v[3] = 0;
+	return sscanf_s(text, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) >= 2;
+}
+
+//-------------------------------------------------------------------------
 //  read config file
 //-------------------------------------------------------------------------
 int
@@ -151,16 +159,23 @@ FANCONTROL::ReadConfig(const char* configfile)
 				continue;
 			}
 
+			// the slot after the last line holds the end marker
 			if (_strnicmp(buf, "level=", 6) == 0) {
-				sscanf_s(buf + 6, "%d %d %d %d", &this->SmartLevels[lcnt1].temp, &this->SmartLevels[lcnt1].fan, &this->SmartLevels[lcnt1].hystUp, &this->SmartLevels[lcnt1].hystDown);
-				sscanf_s(buf + 6, "%d %d %d %d", &this->SmartLevels1[lcnt1].temp1, &this->SmartLevels1[lcnt1].fan1, &this->SmartLevels1[lcnt1].hystUp1, &this->SmartLevels1[lcnt1].hystDown1);
-				lcnt1++;
+				int v[4];
+				if (lcnt1 < (int)ARRAYMAX(this->SmartLevels) - 1 && ScanLevel(buf + 6, v)) {
+					this->SmartLevels[lcnt1] = { v[0], v[1], v[2], v[3] };
+					this->SmartLevels1[lcnt1] = { v[0], v[1], v[2], v[3] };
+					lcnt1++;
+				}
 				continue;
 			}
 
 			if (_strnicmp(buf, "level2=", 7) == 0) {
-				sscanf_s(buf + 7, "%d %d %d %d", &this->SmartLevels2[lcnt2].temp2, &this->SmartLevels2[lcnt2].fan2, &this->SmartLevels2[lcnt2].hystUp2, &this->SmartLevels2[lcnt2].hystDown2);
-				lcnt2++;
+				int v[4];
+				if (lcnt2 < (int)ARRAYMAX(this->SmartLevels2) - 1 && ScanLevel(buf + 7, v)) {
+					this->SmartLevels2[lcnt2] = { v[0], v[1], v[2], v[3] };
+					lcnt2++;
+				}
 				continue;
 			}
 
