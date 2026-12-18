@@ -1573,10 +1573,14 @@ void FANCONTROL::SwitchSmartLevel(int level) {
 		if (level == 0) {
 			this->SmartLevels[i].temp = this->SmartLevels1[i].temp1;
 			this->SmartLevels[i].fan = this->SmartLevels1[i].fan1;
+			this->SmartLevels[i].hystUp = this->SmartLevels1[i].hystUp1;
+			this->SmartLevels[i].hystDown = this->SmartLevels1[i].hystDown1;
 		}
 		else {
 			this->SmartLevels[i].temp = this->SmartLevels2[i].temp2;
 			this->SmartLevels[i].fan = this->SmartLevels2[i].fan2;
+			this->SmartLevels[i].hystUp = this->SmartLevels2[i].hystUp2;
+			this->SmartLevels[i].hystDown = this->SmartLevels2[i].hystDown2;
 		}
 	}
 
