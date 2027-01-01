@@ -71,13 +71,17 @@ The EC is reached through one of two port drivers, tried in this order
 
 ## Install
 
-1. Put `TPFanControl.exe`, `TPFanControl.ini`, `LpcACPIEC.bin` and
+1. Install the PawnIO driver from [pawnio.eu](https://pawnio.eu) or with
+   `winget install namazso.PawnIO`. Without it, or TVicPort in its place,
+   the program tries for three minutes and then stops with "No port
+   backend could be opened".
+2. Put `TPFanControl.exe`, `TPFanControl.ini`, `LpcACPIEC.bin` and
    `LpcThinkpadEC.bin` (or `TVicPort.dll`) in a folder of their own, e.g.
    `C:\Program Files\TPFanCtrl2`. Releases ship the x64 build as
    `TPFanControl.exe` and the x86 build as `TPFanControl-x86.exe`; take
    the x64 one unless you run 32-bit Windows or need TVicPort. The exe
    works under either name.
-2. Run the exe as administrator once and enable **Start with Windows** in
+3. Run the exe as administrator once and enable **Start with Windows** in
    the tray menu. That installs and starts the service and puts a
    shortcut in your Startup folder that brings up the tray window at
    logon, without elevation prompts. `TPFanControl.exe -i` as
@@ -85,7 +89,7 @@ The EC is reached through one of two port drivers, tried in this order
    to 2.5.0 the toggle wrote a run key entry instead, which Windows 11
    was seen silently skipping at logon. Flipping the toggle in either
    direction also cleans up such a leftover entry.
-3. Adjust `TPFanControl.ini` next to the exe. The ones that matter most:
+4. Adjust `TPFanControl.ini` next to the exe. The ones that matter most:
    - `Level=temp fan hystUp hystDown`: the fan curve, one line per step
    - `IgnoreSensors=`: sensors that should not drive the fan
    - `SingleFan=1`: on machines with one fan
